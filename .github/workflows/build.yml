@@ -1,0 +1,44 @@
+
+name: Build Virtual Football Analyzer APK
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '**'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install unzip
+        run: sudo apt-get update && sudo apt-get install -y unzip
+
+      - name: Extract project ZIP
+        run: |
+          mkdir extracted
+          unzip -q VirtualFootballAnalyzer_1.1.0_AIChat.zip -d extracted
+
+      - name: Build APK
+        working-directory: extracted/VirtualFootballAnalyzer
+        run: |
+          gradle --version
+          gradle assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: VirtualFootballAnalyzer-APK
+          path: extracted/VirtualFootballAnalyzer/app/build/outputs/apk/debug/app-debug.apk
