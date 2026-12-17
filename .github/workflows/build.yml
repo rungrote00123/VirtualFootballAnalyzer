@@ -18,16 +18,18 @@ jobs:
 
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
 
       - name: Setup Java 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
 
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -38,21 +40,16 @@ jobs:
         shell: bash
         run: |
           set -e
-
           mkdir -p extracted
 
           ZIP_FILE=$(find . -maxdepth 2 -type f -iname "*.zip" | head -n 1)
 
           if [ -n "$ZIP_FILE" ]; then
-            echo "Found ZIP: $ZIP_FILE"
             unzip -q "$ZIP_FILE" -d extracted
           else
-            echo "No ZIP found. Checking repository files."
-            mkdir -p extracted
-            cp -R . extracted/source
+            echo "ERROR: No ZIP file found."
+            exit 1
           fi
-
-          echo "Searching Android project..."
 
           PROJECT=$(find extracted -type f \( \
             -name "settings.gradle" -o \
@@ -60,30 +57,19 @@ jobs:
           \) -print -quit | xargs -r dirname)
 
           if [ -z "$PROJECT" ]; then
-            PROJECT=$(find . -maxdepth 1 -type f \( \
-              -name "settings.gradle" -o \
-              -name "settings.gradle.kts" \
-            \) -print -quit | xargs -r dirname)
-          fi
-
-          if [ -z "$PROJECT" ]; then
-            echo "ERROR: Android project not found."
-            echo "Files found:"
-            find . -maxdepth 5 -type f | head -200
+            echo "ERROR: Android project not found in ZIP."
+            find extracted -maxdepth 5 -type f
             exit 1
           fi
 
           echo "PROJECT_DIR=$PROJECT" >> "$GITHUB_ENV"
-          echo "Android project found: $PROJECT"
+          echo "Found project: $PROJECT"
 
           test -f "$PROJECT/app/build.gradle" -o \
                -f "$PROJECT/app/build.gradle.kts"
 
-          test -f "$PROJECT/gradle.properties" || true
-
       - name: Build Debug APK
-        run: |
-          gradle -p "$PROJECT_DIR" assembleDebug --no-daemon --stacktrace
+        run: gradle -p "$PROJECT_DIR" assembleDebug --no-daemon --stacktrace
 
       - name: Verify APK
         run: |
