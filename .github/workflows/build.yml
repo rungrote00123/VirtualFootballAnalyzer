@@ -7,9 +7,13 @@ on:
     paths:
       - '**'
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -23,19 +27,20 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Install unzip
-        run: sudo apt-get update && sudo apt-get install -y unzip
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
 
       - name: Extract project ZIP
         run: |
           mkdir extracted
           unzip -q VirtualFootballAnalyzer_1.1.0_AIChat.zip -d extracted
+          ls -la extracted/VirtualFootballAnalyzer
 
-      - name: Build APK
+      - name: Build debug APK
         working-directory: extracted/VirtualFootballAnalyzer
-        run: |
-          gradle --version
-          gradle assembleDebug
+        run: gradle assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
