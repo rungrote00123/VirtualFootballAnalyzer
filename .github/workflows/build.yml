@@ -26,31 +26,75 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      - name: Check Project Files
+      - name: Extract Android Project
+        shell: bash
         run: |
-          test -f settings.gradle.kts
-          test -f build.gradle.kts
-          test -f app/build.gradle.kts
-          test -f app/src/main/AndroidManifest.xml
+          set -e
+
+          mkdir -p extracted
+
+          ZIP_FILE=$(find . -maxdepth 2 -type f -iname "*.zip" | head -n 1)
+
+          if [ -n "$ZIP_FILE" ]; then
+            echo "Found ZIP: $ZIP_FILE"
+            unzip -q "$ZIP_FILE" -d extracted
+          else
+            echo "No ZIP found. Checking repository files."
+            mkdir -p extracted
+            cp -R . extracted/source
+          fi
+
+          echo "Searching Android project..."
+
+          PROJECT=$(find extracted -type f \( \
+            -name "settings.gradle" -o \
+            -name "settings.gradle.kts" \
+          \) -print -quit | xargs -r dirname)
+
+          if [ -z "$PROJECT" ]; then
+            PROJECT=$(find . -maxdepth 1 -type f \( \
+              -name "settings.gradle" -o \
+              -name "settings.gradle.kts" \
+            \) -print -quit | xargs -r dirname)
+          fi
+
+          if [ -z "$PROJECT" ]; then
+            echo "ERROR: Android project not found."
+            echo "Files found:"
+            find . -maxdepth 5 -type f | head -200
+            exit 1
+          fi
+
+          echo "PROJECT_DIR=$PROJECT" >> "$GITHUB_ENV"
+          echo "Android project found: $PROJECT"
+
+          test -f "$PROJECT/app/build.gradle" -o \
+               -f "$PROJECT/app/build.gradle.kts"
+
+          test -f "$PROJECT/gradle.properties" || true
 
       - name: Build Debug APK
-        run: gradle assembleDebug --no-daemon --stacktrace
+        run: |
+          gradle -p "$PROJECT_DIR" assembleDebug --no-daemon --stacktrace
 
       - name: Verify APK
         run: |
-          APK="app/build/outputs/apk/debug/app-debug.apk"
+          APK="$PROJECT_DIR/app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
           ls -lh "$APK"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: VirtualFootballAnalyzer-2.0-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: VirtualFootballAnalyzer-APK
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
